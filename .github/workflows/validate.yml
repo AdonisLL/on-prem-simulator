@@ -59,6 +59,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.15.8"
+          terraform_wrapper: false
       - name: Validate scenario Terraform
         shell: pwsh
         run: |
