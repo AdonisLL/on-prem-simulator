@@ -1,7 +1,8 @@
 locals {
-  suffix       = substr(md5("${data.azurerm_client_config.current.subscription_id}-${var.resource_group_name}-${var.name_prefix}-${var.deployment_id}"), 0, 7)
-  key_vault    = substr("kv-${var.name_prefix}-${local.suffix}", 0, 24)
-  storage_name = substr(replace("st${var.name_prefix}${local.suffix}", "-", ""), 0, 24)
+  suffix                          = substr(md5("${data.azurerm_client_config.current.subscription_id}-${var.resource_group_name}-${var.name_prefix}-${var.deployment_id}"), 0, 7)
+  key_vault                       = substr("kv-${var.name_prefix}-${local.suffix}", 0, 24)
+  storage_name                    = substr(replace("st${var.name_prefix}${local.suffix}", "-", ""), 0, 24)
+  temporary_deployment_ip_address = split("/", var.temporary_deployment_address_prefix)[0]
   vm_definitions = {
     dc01 = {
       role           = "identity"
@@ -330,7 +331,15 @@ resource "azurerm_key_vault" "this" {
 
   network_acls {
     bypass         = "AzureServices"
-    default_action = var.enable_temporary_deployment_access ? "Allow" : "Deny"
+    default_action = "Deny"
+    ip_rules       = var.enable_temporary_deployment_access ? [local.temporary_deployment_ip_address] : []
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.enable_temporary_deployment_access || var.temporary_deployment_address_prefix != ""
+      error_message = "temporary_deployment_address_prefix is required when temporary deployment access is enabled."
+    }
   }
 }
 
@@ -369,6 +378,21 @@ resource "azurerm_private_endpoint" "key_vault" {
   }
 }
 
+resource "azurerm_private_dns_zone" "storage_blob" {
+  name                = "privatelink.blob.core.windows.net"
+  resource_group_name = azurerm_resource_group.this.name
+  tags                = var.tags
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "storage_blob" {
+  name                  = "storage-link"
+  resource_group_name   = azurerm_resource_group.this.name
+  private_dns_zone_name = azurerm_private_dns_zone.storage_blob.name
+  virtual_network_id    = azurerm_virtual_network.this.id
+  registration_enabled  = false
+  tags                  = var.tags
+}
+
 resource "azurerm_storage_account" "staging" {
   name                            = local.storage_name
   location                        = azurerm_resource_group.this.location
@@ -384,8 +408,29 @@ resource "azurerm_storage_account" "staging" {
   tags                            = var.tags
 
   network_rules {
-    default_action = var.enable_temporary_deployment_access ? "Allow" : "Deny"
+    default_action = "Deny"
     bypass         = ["AzureServices"]
+    ip_rules       = var.enable_temporary_deployment_access ? [local.temporary_deployment_ip_address] : []
+  }
+}
+
+resource "azurerm_private_endpoint" "storage_blob" {
+  name                = "pep-${local.storage_name}-blob"
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  subnet_id           = azurerm_subnet.management.id
+  tags                = var.tags
+
+  private_service_connection {
+    name                           = "storage-blob"
+    private_connection_resource_id = azurerm_storage_account.staging.id
+    subresource_names              = ["blob"]
+    is_manual_connection           = false
+  }
+
+  private_dns_zone_group {
+    name                 = "default"
+    private_dns_zone_ids = [azurerm_private_dns_zone.storage_blob.id]
   }
 }
 

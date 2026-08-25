@@ -38,6 +38,20 @@ variable "enable_temporary_deployment_access" {
   default     = false
 }
 
+variable "temporary_deployment_address_prefix" {
+  type        = string
+  description = "Single deployer IPv4 /32 allowed only while temporary deployment access is enabled."
+  default     = ""
+
+  validation {
+    condition = (
+      var.temporary_deployment_address_prefix == "" ||
+      can(regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32$", var.temporary_deployment_address_prefix))
+    )
+    error_message = "temporary_deployment_address_prefix must be empty or a single-host IPv4 /32."
+  }
+}
+
 variable "address_prefixes" {
   type = object({
     vnet       = string

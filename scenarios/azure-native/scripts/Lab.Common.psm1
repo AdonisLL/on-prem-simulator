@@ -15,6 +15,35 @@ function New-LabPassword {
     -join ($bytes | ForEach-Object { $characters[$_ % $characters.Length] })
 }
 
+function Assert-LabIpv4Address {
+    param([Parameter(Mandatory)][string]$Address)
+
+    $parsedAddress = $null
+    if (
+        -not [Net.IPAddress]::TryParse($Address.Trim(), [ref]$parsedAddress) -or
+        $parsedAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork
+    ) {
+        throw "IPv4 address '$Address' is invalid."
+    }
+
+    ($parsedAddress.GetAddressBytes() | ForEach-Object { [string]$_ }) -join '.'
+}
+
+function Assert-LabIpv4HostCidr {
+    param([Parameter(Mandatory)][string]$AddressPrefix)
+
+    if ($AddressPrefix -notmatch '^(?<address>(?:\d{1,3}\.){3}\d{1,3})/32$') {
+        throw 'DeployerAddressPrefix must be an explicit single-host IPv4 CIDR such as 203.0.113.10/32.'
+    }
+
+    "$(Assert-LabIpv4Address -Address $Matches.address)/32"
+}
+
+function Get-LabCurrentPublicIpv4Prefix {
+    $address = (Invoke-RestMethod -Uri 'https://api.ipify.org').Trim()
+    "$(Assert-LabIpv4Address -Address $address)/32"
+}
+
 function Set-LabKeyVaultSecretFromMemory {
     param(
         [Parameter(Mandatory)][string]$VaultName,

@@ -8,7 +8,8 @@ param(
     [securestring]$AdminPassword,
     [switch]$SkipGuestConfiguration,
     [switch]$AutoApprove,
-    [switch]$UseTemporaryPolicyExemption
+    [switch]$UseTemporaryPolicyExemption,
+    [string]$DeployerAddressPrefix
 )
 
 Set-StrictMode -Version Latest
@@ -33,7 +34,21 @@ if (-not $deploymentId) {
 }
 $previousSecurityControlTag = $null
 $temporaryPolicyExemptionActivated = $false
+$operatorKeyVaultRoleCreated = $false
+$operatorStorageRoleCreated = $false
+$operatorPrincipalId = $null
+$vaultId = $null
+$storageId = $null
+$temporaryDeploymentAddressPrefix = ''
+$temporaryDeploymentIpAddress = ''
 if ($UseTemporaryPolicyExemption) {
+    $temporaryDeploymentAddressPrefix = if ($PSBoundParameters.ContainsKey('DeployerAddressPrefix')) {
+        Assert-LabIpv4HostCidr -AddressPrefix $DeployerAddressPrefix
+    } else {
+        Get-LabCurrentPublicIpv4Prefix
+    }
+    $temporaryDeploymentIpAddress = $temporaryDeploymentAddressPrefix -replace '/32$', ''
+    Write-Host "Restricting temporary authenticated deployment access to $temporaryDeploymentAddressPrefix."
     $previousSecurityControlTag = & az group show --name $ResourceGroupName `
         --query tags.SecurityControl --output tsv --only-show-errors 2>$null
 }
@@ -141,6 +156,7 @@ try {
                     adminPassword = @{ value = $plainAdminPassword }
                     sqlImage      = @{ value = $sqlImage }
                     enableTemporaryDeploymentAccess = @{ value = [bool]$UseTemporaryPolicyExemption }
+                    temporaryDeploymentAddressPrefix = @{ value = $temporaryDeploymentAddressPrefix }
                 }
             } | ConvertTo-Json -Depth 6 | Set-Content -Path $parameterFile -Encoding UTF8
             & az deployment group create `
@@ -169,6 +185,7 @@ try {
                 "-var=name_prefix=$NamePrefix" `
                 "-var=deployment_id=$deploymentId" `
                 "-var=enable_temporary_deployment_access=$temporaryAccessValue" `
+                "-var=temporary_deployment_address_prefix=$temporaryDeploymentAddressPrefix" `
                 -input=false `
                 $(if ($AutoApprove) { '-auto-approve' })
             if ($LASTEXITCODE -ne 0) { throw 'Terraform deployment failed.' }
@@ -198,62 +215,107 @@ try {
     }
     $storageId = & az storage account show --resource-group $ResourceGroupName --name $storageAccount --query id --output tsv
     $vaultId = & az keyvault show --resource-group $ResourceGroupName --name $keyVault --query id --output tsv
-    $vaultPublicNetworkAccess = & az keyvault show --resource-group $ResourceGroupName --name $keyVault --query properties.publicNetworkAccess --output tsv --only-show-errors
-    if ($LASTEXITCODE -ne 0 -or -not $vaultPublicNetworkAccess) {
+    $vaultNetwork = & az keyvault show `
+        --resource-group $ResourceGroupName `
+        --name $keyVault `
+        --query '{publicNetworkAccess:properties.publicNetworkAccess,defaultAction:properties.networkAcls.defaultAction,ipRules:properties.networkAcls.ipRules[].value}' `
+        --output json `
+        --only-show-errors | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $vaultNetwork) {
         throw "Could not determine public network access for Key Vault $keyVault. No secrets were written."
     }
 
-    $publicNetworkAccess = & az storage account show `
+    $storageNetwork = & az storage account show `
         --resource-group $ResourceGroupName `
         --name $storageAccount `
-        --query publicNetworkAccess `
-        --output tsv `
-        --only-show-errors
+        --query '{publicNetworkAccess:publicNetworkAccess,defaultAction:networkRuleSet.defaultAction,ipRules:networkRuleSet.ipRules[].ipAddressOrRange}' `
+        --output json `
+        --only-show-errors | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $storageNetwork) {
+        throw "Could not determine public network access for Storage account $storageAccount."
+    }
 
-    if ($vaultPublicNetworkAccess -ne 'Enabled') {
-        Write-Warning "Key Vault public network access is $vaultPublicNetworkAccess. This workstation cannot seed secrets through the private endpoint unless it has private VNet connectivity and DNS resolution."
+    if ($vaultNetwork.publicNetworkAccess -ne 'Enabled') {
+        Write-Warning "Key Vault public network access is $($vaultNetwork.publicNetworkAccess). This workstation cannot seed secrets through the private endpoint unless it has private VNet connectivity and DNS resolution."
         Write-Host "Infrastructure is ready. Resume private Key Vault setup with: .\scenarios\azure-native\scripts\Repair-KeyVaultAccess.ps1 -ResourceGroupName $ResourceGroupName"
         Write-Host 'Run configuration\powershell\Set-LabKeyVaultSecrets.ps1 from dc01, then finalize access as described in labs\01-deploy-source\README.md.'
         return
     }
 
-    & az role assignment create --assignee-object-id $operatorPrincipalId --assignee-principal-type $operatorPrincipalType --role 'Key Vault Secrets Officer' --scope $vaultId --output none
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Failed to grant temporary Key Vault secret-seeding access to the deployment principal.'
+    foreach ($network in @(
+            @{ Name = 'Key Vault'; Value = $vaultNetwork },
+            @{ Name = 'Storage'; Value = $storageNetwork }
+        )) {
+        $normalizedRules = @($network.Value.ipRules | ForEach-Object { $_ -replace '/32$', '' })
+        if (
+            $network.Value.publicNetworkAccess -ne 'Enabled' -or
+            $network.Value.defaultAction -ne 'Deny' -or
+            $normalizedRules.Count -ne 1 -or
+            $normalizedRules[0] -ne $temporaryDeploymentIpAddress
+        ) {
+            throw "$($network.Name) temporary network access is not restricted to $temporaryDeploymentAddressPrefix."
+        }
     }
 
-    if ($publicNetworkAccess -eq 'Enabled') {
+    $existingVaultRole = & az role assignment list `
+        --assignee $operatorPrincipalId `
+        --role 'Key Vault Secrets Officer' `
+        --scope $vaultId `
+        --query '[0].id' `
+        --output tsv `
+        --only-show-errors
+    if (-not $existingVaultRole) {
+        & az role assignment create --assignee-object-id $operatorPrincipalId --assignee-principal-type $operatorPrincipalType --role 'Key Vault Secrets Officer' --scope $vaultId --output none
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Failed to grant temporary Key Vault secret-seeding access to the deployment principal.'
+        }
+        $operatorKeyVaultRoleCreated = $true
+    }
+
+    $existingStorageRole = & az role assignment list `
+        --assignee $operatorPrincipalId `
+        --role 'Storage Blob Data Contributor' `
+        --scope $storageId `
+        --query '[0].id' `
+        --output tsv `
+        --only-show-errors
+    if (-not $existingStorageRole) {
         & az role assignment create --assignee-object-id $operatorPrincipalId --assignee-principal-type $operatorPrincipalType --role 'Storage Blob Data Contributor' --scope $storageId --output none
-        $artifactUploaded = $false
-        $uploadError = $null
-        for ($attempt = 1; $attempt -le 20; $attempt++) {
-            $uploadError = & az storage blob upload `
-                --account-name $storageAccount `
-                --container-name artifacts `
-                --name lab.zip `
-                --file $labArchive `
-                --auth-mode login `
-                --overwrite true `
-                --only-show-errors `
-                --output none
-            if ($LASTEXITCODE -eq 0) {
-                $artifactUploaded = $true
-                break
-            }
-            if ($attempt -lt 20) {
-                Write-Host "Artifact upload is not available yet; retrying in 15 seconds ($attempt/20)."
-                Start-Sleep -Seconds 15
-            }
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Failed to grant temporary Storage artifact-upload access to the deployment principal.'
         }
-        if (-not $artifactUploaded) {
-            $networkRuleSet = & az storage account show `
-                --resource-group $ResourceGroupName `
-                --name $storageAccount `
-                --query '{publicNetworkAccess:publicNetworkAccess, defaultAction:networkRuleSet.defaultAction, bypass:networkRuleSet.bypass, ipRules:networkRuleSet.ipRules[].ipAddressOrRange, virtualNetworkRules:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId}' `
-                --output json `
-                --only-show-errors
-            throw "Artifact upload failed after waiting for Storage Blob Data Contributor propagation. Azure CLI error: $uploadError Storage network configuration: $networkRuleSet"
+        $operatorStorageRoleCreated = $true
+    }
+
+    $artifactUploaded = $false
+    $uploadError = $null
+    for ($attempt = 1; $attempt -le 20; $attempt++) {
+        $uploadError = & az storage blob upload `
+            --account-name $storageAccount `
+            --container-name artifacts `
+            --name lab.zip `
+            --file $labArchive `
+            --auth-mode login `
+            --overwrite true `
+            --only-show-errors `
+            --output none
+        if ($LASTEXITCODE -eq 0) {
+            $artifactUploaded = $true
+            break
         }
+        if ($attempt -lt 20) {
+            Write-Host "Artifact upload is not available yet; retrying in 15 seconds ($attempt/20)."
+            Start-Sleep -Seconds 15
+        }
+    }
+    if (-not $artifactUploaded) {
+        $networkRuleSet = & az storage account show `
+            --resource-group $ResourceGroupName `
+            --name $storageAccount `
+            --query '{publicNetworkAccess:publicNetworkAccess, defaultAction:networkRuleSet.defaultAction, bypass:networkRuleSet.bypass, ipRules:networkRuleSet.ipRules[].ipAddressOrRange, virtualNetworkRules:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId}' `
+            --output json `
+            --only-show-errors
+        throw "Artifact upload failed after waiting for Storage Blob Data Contributor propagation. Azure CLI error: $uploadError Storage network configuration: $networkRuleSet"
     }
 
     Set-LabKeyVaultSecretFromMemory -VaultName $keyVault -Name 'admin-password' -Value $plainAdminPassword
@@ -268,14 +330,6 @@ try {
     }
     Start-Sleep -Seconds 30
 
-    if ($publicNetworkAccess -ne 'Enabled' -and -not $SkipGuestConfiguration) {
-        Write-Warning "Storage public network access is $publicNetworkAccess. The script did not use account keys, a SAS token, or attempt to override policy."
-        Write-Host "Infrastructure and secrets are ready. Copy $labArchive to C:\ProgramData\OnPremLab\lab.zip on dc01, web01, web02, sql01, and migrate01 using an approved management path."
-        Write-Host "Then resume with the Azure-native recovery command documented in labs\01-deploy-source\README.md."
-        Write-Host "After initialization, run: .\scenarios\azure-native\scripts\Export-DiscoveryInventory.ps1 -ResourceGroupName $ResourceGroupName"
-        return
-    }
-
     if (-not $SkipGuestConfiguration) {
         & "$PSScriptRoot\Initialize-Lab.ps1" -ResourceGroupName $ResourceGroupName -StorageAccountName $storageAccount -KeyVaultName $keyVault
     }
@@ -286,6 +340,20 @@ try {
     $deploymentError = $_
 } finally {
     $cleanupFailures = [Collections.Generic.List[string]]::new()
+    if ($operatorKeyVaultRoleCreated -and $operatorPrincipalId -and $vaultId) {
+        & az role assignment delete --assignee $operatorPrincipalId `
+            --role 'Key Vault Secrets Officer' --scope $vaultId --only-show-errors
+        if ($LASTEXITCODE -ne 0) {
+            $cleanupFailures.Add('Failed to remove temporary Key Vault Secrets Officer access from the deployment principal.')
+        }
+    }
+    if ($operatorStorageRoleCreated -and $operatorPrincipalId -and $storageId) {
+        & az role assignment delete --assignee $operatorPrincipalId `
+            --role 'Storage Blob Data Contributor' --scope $storageId --only-show-errors
+        if ($LASTEXITCODE -ne 0) {
+            $cleanupFailures.Add('Failed to remove temporary Storage Blob Data Contributor access from the deployment principal.')
+        }
+    }
     if ($UseTemporaryPolicyExemption -and $temporaryPolicyExemptionActivated) {
         $keyVaultToLock = & az keyvault list --resource-group $ResourceGroupName `
             --query '[0].name' --output tsv --only-show-errors 2>$null
@@ -296,6 +364,13 @@ try {
                 --output none --only-show-errors
             if ($LASTEXITCODE -ne 0) {
                 $cleanupFailures.Add("Failed to disable public access on Key Vault $keyVaultToLock.")
+            }
+            & az keyvault network-rule remove --resource-group $ResourceGroupName `
+                --name $keyVaultToLock `
+                --ip-address $temporaryDeploymentIpAddress `
+                --output none --only-show-errors
+            if ($LASTEXITCODE -ne 0) {
+                $cleanupFailures.Add("Failed to remove temporary Key Vault access for $temporaryDeploymentAddressPrefix.")
             }
         }
 
@@ -308,6 +383,13 @@ try {
                 --default-action Deny --output none --only-show-errors
             if ($LASTEXITCODE -ne 0) {
                 $cleanupFailures.Add("Failed to disable public access on Storage account $storageToLock.")
+            }
+            & az storage account network-rule remove --resource-group $ResourceGroupName `
+                --account-name $storageToLock `
+                --ip-address $temporaryDeploymentIpAddress `
+                --output none --only-show-errors
+            if ($LASTEXITCODE -ne 0) {
+                $cleanupFailures.Add("Failed to remove temporary Storage access for $temporaryDeploymentAddressPrefix.")
             }
         }
 

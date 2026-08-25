@@ -23,9 +23,9 @@ a scenario implicitly.
 | `AdminPassword` | secure prompt | Never written to source, output, or logs |
 | `SkipGuestConfiguration` | false | Stops after infrastructure for staged recovery |
 | `AutoApprove` | false | Terraform approval remains explicit by default |
-| `UseTemporaryPolicyExemption` | false | Azure-native/public-firewall; temporarily applies the approved `SecurityControl=Ignore` resource-group tag and deployment access, then locks down and restores/removes the tag in `finally` |
+| `UseTemporaryPolicyExemption` | false | Azure-native/public-firewall; temporarily applies the approved `SecurityControl=Ignore` resource-group tag and restricted deployment access, then locks down and restores/removes the tag in `finally` |
 | `AllowUnrestrictedTemporaryDeploymentAccess` | false | Public-firewall only; forces the authenticated all-public-networks bootstrap fallback immediately. With `UseTemporaryPolicyExemption`, the lifecycle also activates this fallback automatically after a restricted Storage request is rejected, then disables access immediately |
-| `DeployerAddressPrefix` | none | Required for `PublicFirewall`; an explicit IPv4 CIDR, normally the deployer's current `/32`, used as the only public DNAT source |
+| `DeployerAddressPrefix` | detected for approved Azure-native temporary access; required for `PublicFirewall` | An explicit IPv4 `/32`. For Azure-native it is the only temporary Key Vault/Storage public source; for `PublicFirewall` it is the only public DNAT source |
 
 All scenarios use `corp.contoso.local`, NetBIOS name `CONTOSO`, deterministic
 logical host names, VM auto-shutdown, private workload access, and nonsecret
@@ -37,7 +37,9 @@ The Azure-native scenario exposes the existing subnet, VM-size, SQL image,
 Bastion, diagnostics, and artifact parameters in
 `scenarios\azure-native\infra`. Its shared output includes an explicit
 physical-server discovery inventory. Key Vault and staging Storage remain
-private-only; secret bootstrap occurs from an authorized in-VNet machine.
+private-only by default. The approved temporary path restricts public bootstrap
+to one deployer `/32`, while VM reads use Key Vault and Blob Storage private
+endpoints. The in-VNet secret bootstrap remains available for recovery.
 
 ## Nested-virtualization additions
 

@@ -48,6 +48,8 @@ param autoShutdownTimeZone string = 'UTC'
 param enableBastion bool = true
 @description('Temporarily permits authenticated deployment-time Key Vault and Storage access. Lifecycle scripts disable it after guest configuration.')
 param enableTemporaryDeploymentAccess bool = false
+@description('Single deployer IPv4 /32 allowed only while temporary deployment access is enabled.')
+param temporaryDeploymentAddressPrefix string = ''
 
 var suffix = toLower(uniqueString(subscription().subscriptionId, resourceGroup().id, namePrefix, deploymentId))
 var names = {
@@ -89,6 +91,7 @@ module shared 'modules/shared.bicep' = {
     vnetId: network.outputs.vnetId
     privateEndpointSubnetId: network.outputs.managementSubnetId
     enableTemporaryDeploymentAccess: enableTemporaryDeploymentAccess
+    temporaryDeploymentAddressPrefix: temporaryDeploymentAddressPrefix
   }
 }
 

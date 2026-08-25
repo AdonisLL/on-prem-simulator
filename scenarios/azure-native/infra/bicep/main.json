@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.38.33.27573",
-      "templateHash": "11496987293788364358"
+      "templateHash": "13193700582513290424"
     }
   },
   "parameters": {
@@ -121,6 +121,13 @@
       "defaultValue": false,
       "metadata": {
         "description": "Temporarily permits authenticated deployment-time Key Vault and Storage access. Lifecycle scripts disable it after guest configuration."
+      }
+    },
+    "temporaryDeploymentAddressPrefix": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Single deployer IPv4 /32 allowed only while temporary deployment access is enabled."
       }
     }
   },
@@ -681,6 +688,9 @@
           },
           "enableTemporaryDeploymentAccess": {
             "value": "[parameters('enableTemporaryDeploymentAccess')]"
+          },
+          "temporaryDeploymentAddressPrefix": {
+            "value": "[parameters('temporaryDeploymentAddressPrefix')]"
           }
         },
         "template": {
@@ -690,7 +700,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.38.33.27573",
-              "templateHash": "16925323438290167085"
+              "templateHash": "17039835434465798084"
             }
           },
           "parameters": {
@@ -715,6 +725,10 @@
             "enableTemporaryDeploymentAccess": {
               "type": "bool",
               "defaultValue": false
+            },
+            "temporaryDeploymentAddressPrefix": {
+              "type": "string",
+              "defaultValue": ""
             }
           },
           "resources": [
@@ -737,8 +751,8 @@
                 },
                 "networkAcls": {
                   "bypass": "AzureServices",
-                  "defaultAction": "[if(parameters('enableTemporaryDeploymentAccess'), 'Allow', 'Deny')]",
-                  "ipRules": [],
+                  "defaultAction": "Deny",
+                  "ipRules": "[if(parameters('enableTemporaryDeploymentAccess'), createArray(createObject('value', split(parameters('temporaryDeploymentAddressPrefix'), '/')[0])), createArray())]",
                   "virtualNetworkRules": []
                 }
               }
@@ -812,6 +826,29 @@
               ]
             },
             {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2024-06-01",
+              "name": "[format('privatelink.blob.{0}', environment().suffixes.storage)]",
+              "location": "global",
+              "tags": "[parameters('tags')]"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', format('privatelink.blob.{0}', environment().suffixes.storage), 'storage-link')]",
+              "location": "global",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[parameters('vnetId')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]"
+              ]
+            },
+            {
               "type": "Microsoft.Storage/storageAccounts",
               "apiVersion": "2023-05-01",
               "name": "[parameters('storageAccountName')]",
@@ -830,9 +867,55 @@
                 "supportsHttpsTrafficOnly": true,
                 "networkAcls": {
                   "bypass": "AzureServices",
-                  "defaultAction": "[if(parameters('enableTemporaryDeploymentAccess'), 'Allow', 'Deny')]"
+                  "defaultAction": "Deny",
+                  "ipRules": "[if(parameters('enableTemporaryDeploymentAccess'), createArray(createObject('action', 'Allow', 'value', split(parameters('temporaryDeploymentAddressPrefix'), '/')[0])), createArray())]"
                 }
               }
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-07-01",
+              "name": "[format('pep-{0}-blob', parameters('storageAccountName'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[parameters('privateEndpointSubnetId')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "storage-blob",
+                    "properties": {
+                      "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+                      "groupIds": [
+                        "blob"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-07-01",
+              "name": "[format('{0}/{1}', format('pep-{0}-blob', parameters('storageAccountName')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "storage-blob",
+                    "properties": {
+                      "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]",
+                "[resourceId('Microsoft.Network/privateEndpoints', format('pep-{0}-blob', parameters('storageAccountName')))]"
+              ]
             },
             {
               "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
