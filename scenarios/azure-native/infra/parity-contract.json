@@ -18,6 +18,8 @@
     "Azure Bastion",
     "NAT gateway",
     "Key Vault",
+    "Key Vault private endpoint",
+    "Blob Storage private endpoint",
     "auto shutdown",
     "no workload public IP"
   ],

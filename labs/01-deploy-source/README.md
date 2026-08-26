@@ -21,6 +21,10 @@ guest configuration. Use `-UseTemporaryPolicyExemption` only when your
 organization authorizes the `SecurityControl=Ignore` resource-group contract.
 The script enables authenticated deployment access temporarily, then disables
 Key Vault and Storage public endpoints and removes/restores the tag in `finally`.
+Temporary access is restricted to the deployment workstation's detected IPv4
+`/32`; pass `-DeployerAddressPrefix '<address>/32'` to pin it explicitly. The
+script uploads artifacts, seeds secrets, and configures the guests end to end.
+VM access to Key Vault and Blob Storage uses private endpoints.
 
 Approved exemption example:
 
@@ -33,7 +37,7 @@ Approved exemption example:
   -UseTemporaryPolicyExemption
 ```
 
-### Private Key Vault checkpoint
+### Private-only recovery checkpoint
 
 If the exemption switch is omitted or does not apply in the selected
 subscription, Key Vault and staging Storage have public access disabled. A deployment
@@ -42,7 +46,10 @@ An error containing `ForbiddenByConnection` and `Public network access is
 disabled` is the expected network boundary, not a reason to enable public
 access, add a workstation IP, create a SAS, or use a storage key.
 
-Prepare the private endpoint and grant `dc01` temporary secret-seeding access:
+The following recovery procedure is not required after a successful deployment
+using approved restricted temporary access. For a private-only or interrupted
+deployment, prepare the private endpoint and grant `dc01` temporary
+secret-seeding access:
 
 ```powershell
 .\scenarios\azure-native\scripts\Repair-KeyVaultAccess.ps1 `

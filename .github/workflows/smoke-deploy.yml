@@ -32,7 +32,7 @@ on:
         type: boolean
         default: false
       deployer_address_prefix:
-        description: Optional expected PublicFirewall runner egress /32; a mismatch fails before deployment
+        description: Optional expected runner egress /32 for Azure-native bootstrap or PublicFirewall; a mismatch fails before deployment
         required: false
         type: string
 
@@ -52,6 +52,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.15.8"
+          terraform_wrapper: false
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -96,7 +97,13 @@ jobs:
           ) {
             $arguments.UseTemporaryPolicyExemption = $true
           }
-          if ('${{ inputs.scenario }}' -eq 'PublicFirewall') {
+          if (
+            '${{ inputs.scenario }}' -eq 'PublicFirewall' -or
+            (
+              '${{ inputs.scenario }}' -eq 'AzureNative' -and
+              '${{ inputs.use_temporary_policy_exemption }}' -eq 'true'
+            )
+          ) {
             $runnerAddress = (Invoke-RestMethod -Uri 'https://api.ipify.org').Trim()
             $runnerPrefix = "$runnerAddress/32"
             if (
@@ -105,7 +112,7 @@ jobs:
             ) {
               throw "The expected deployer prefix does not match this runner's egress prefix, $runnerPrefix."
             }
-            Write-Host "Restricting PublicFirewall deployment access to runner prefix $runnerPrefix."
+            Write-Host "Restricting deployment access to runner prefix $runnerPrefix."
             $arguments.DeployerAddressPrefix = $runnerPrefix
           }
           try {

@@ -4,17 +4,18 @@ This implementation mirrors the Bicep source estate and reuses the shared guest
 configuration. It intentionally leaves backend configuration to the operator so
 local workshops and managed remote state can use the same root module.
 
-Key Vault and the staging storage account have public network access disabled;
-Storage shared-key access is also disabled. Terraform creates the Key Vault
-private endpoint, `privatelink.vaultcore.azure.net` zone, VNet link, and DNS zone
-group. Follow the private secret-seeding, manual artifact staging, and resume
-procedure in `labs\01-deploy-source\README.md`; do not add a deployer IP to an
-NSG, enable account keys, or mint a SAS.
+Key Vault and the staging storage account have public network access disabled
+by default; Storage shared-key access is also disabled. Terraform creates
+private endpoints, private DNS zones, VNet links, and DNS zone groups for Key
+Vault and Blob Storage.
 
 The root deployment command also supports the explicitly approved
 `-UseTemporaryPolicyExemption` path. Terraform temporarily tags only the
-resource group and permits authenticated deployment access; the lifecycle
-script disables public access and removes/restores the tag in `finally`.
+resource group and permits authenticated deployment access from one validated
+deployer IPv4 `/32`; the lifecycle script disables public access and removes
+the network rules, temporary roles, and exemption tag in `finally`. Follow the
+private recovery procedure in `labs\01-deploy-source\README.md` only for
+private-only or interrupted deployments.
 
 ```powershell
 $env:ARM_SUBSCRIPTION_ID = az account show --query id --output tsv

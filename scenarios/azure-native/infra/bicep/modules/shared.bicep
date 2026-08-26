@@ -5,6 +5,7 @@ param storageAccountName string
 param vnetId string
 param privateEndpointSubnetId string
 param enableTemporaryDeploymentAccess bool = false
+param temporaryDeploymentAddressPrefix string = ''
 
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: keyVaultName
@@ -23,8 +24,10 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     }
     networkAcls: {
       bypass: 'AzureServices'
-      defaultAction: enableTemporaryDeploymentAccess ? 'Allow' : 'Deny'
-      ipRules: []
+      defaultAction: 'Deny'
+      ipRules: enableTemporaryDeploymentAccess ? [
+        { value: split(temporaryDeploymentAddressPrefix, '/')[0] }
+      ] : []
       virtualNetworkRules: []
     }
   }
@@ -78,6 +81,23 @@ resource keyVaultPrivateDnsZoneGroup 'Microsoft.Network/privateEndpoints/private
   }
 }
 
+resource storagePrivateDns 'Microsoft.Network/privateDnsZones@2024-06-01' = {
+  name: 'privatelink.blob.${environment().suffixes.storage}'
+  location: 'global'
+  tags: tags
+}
+
+resource storagePrivateDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+  parent: storagePrivateDns
+  name: 'storage-link'
+  location: 'global'
+  tags: tags
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: { id: vnetId }
+  }
+}
+
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageAccountName
   location: location
@@ -93,8 +113,45 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     supportsHttpsTrafficOnly: true
     networkAcls: {
       bypass: 'AzureServices'
-      defaultAction: enableTemporaryDeploymentAccess ? 'Allow' : 'Deny'
+      defaultAction: 'Deny'
+      ipRules: enableTemporaryDeploymentAccess ? [
+        {
+          action: 'Allow'
+          value: split(temporaryDeploymentAddressPrefix, '/')[0]
+        }
+      ] : []
     }
+  }
+}
+
+resource storagePrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-07-01' = {
+  name: 'pep-${storageAccountName}-blob'
+  location: location
+  tags: tags
+  properties: {
+    subnet: { id: privateEndpointSubnetId }
+    privateLinkServiceConnections: [
+      {
+        name: 'storage-blob'
+        properties: {
+          privateLinkServiceId: storage.id
+          groupIds: ['blob']
+        }
+      }
+    ]
+  }
+}
+
+resource storagePrivateDnsZoneGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-07-01' = {
+  parent: storagePrivateEndpoint
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'storage-blob'
+        properties: { privateDnsZoneId: storagePrivateDns.id }
+      }
+    ]
   }
 }
 

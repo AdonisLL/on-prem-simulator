@@ -48,6 +48,9 @@ if ($Scenario -in 'AzureNative', 'PublicFirewall') {
     if ($UseTemporaryPolicyExemption) {
         $arguments.UseTemporaryPolicyExemption = $true
     }
+    if ($Scenario -eq 'AzureNative' -and $PSBoundParameters.ContainsKey('DeployerAddressPrefix')) {
+        $arguments.DeployerAddressPrefix = $DeployerAddressPrefix
+    }
     if ($Scenario -eq 'PublicFirewall') {
         if (-not $PSBoundParameters.ContainsKey('DeployerAddressPrefix')) {
             throw 'DeployerAddressPrefix is required for the PublicFirewall scenario.'

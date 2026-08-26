@@ -119,14 +119,17 @@ Terraform prompts for approval unless `-AutoApprove` is supplied. Nested
 deployment performs capability/resource/media preflight before creating the
 inner estate.
 
-### Temporary policy exemption and private fallback
+### Restricted temporary deployment access and private fallback
 
 When your organization has explicitly approved the resource-group exemption
 contract, `-UseTemporaryPolicyExemption` adds `SecurityControl=Ignore` before
-policy-sensitive resource creation. Key Vault and Storage allow authenticated
-deployment access while `lab.zip` is uploaded, secrets are seeded, and guests
-are configured. A `finally` block then disables both public endpoints and
-removes the tag, or restores its previous value, on success, pause, or failure.
+policy-sensitive resource creation. Key Vault and Storage temporarily enable
+their public endpoints with `defaultAction=Deny` and allow only the deployment
+workstation's detected IPv4 `/32`. The deployment uploads `lab.zip`, seeds
+secrets, and configures guests. VM downloads use private endpoints for Key Vault
+and Blob Storage. A `finally` block disables both public endpoints, removes the
+temporary network rules and data-plane roles, and removes the tag or restores
+its previous value on success, pause, or failure.
 
 Approved exemption example:
 
@@ -139,6 +142,9 @@ Approved exemption example:
   -UseTemporaryPolicyExemption
 ```
 
+Pass `-DeployerAddressPrefix '203.0.113.10/32'` to avoid automatic public IPv4
+detection or to pin the expected egress address. Broader CIDRs are rejected.
+
 Without this switch, the secure private-only behavior remains the default.
 
 The Azure-native scenario keeps Key Vault and staging Storage private-only. If
@@ -146,7 +152,7 @@ the deployment workstation is outside the private-link path, a Key Vault
 `ForbiddenByConnection` error means secret creation must resume from the
 authorized in-VNet bootstrap described in
 `labs\01-deploy-source\README.md`. Do not enable public access, add the
-workstation IP, use a storage key, or mint a SAS as a workaround.
+workstation IP manually, use a storage key, or mint a SAS as a workaround.
 
 ## Validate and continue
 
