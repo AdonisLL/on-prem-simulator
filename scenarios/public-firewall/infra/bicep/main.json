@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.38.33.27573",
-      "templateHash": "1862636020063305862"
+      "templateHash": "11026930966489193537"
     }
   },
   "parameters": {
@@ -231,7 +231,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.38.33.27573",
-              "templateHash": "6168278524780332523"
+              "templateHash": "3613248023346190808"
             }
           },
           "parameters": {
@@ -605,6 +605,19 @@
               "properties": {
                 "securityRules": [
                   {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 130,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
+                  {
                     "name": "AllowWinRmFromIdentityAndManagement",
                     "properties": {
                       "priority": 100,
@@ -644,6 +657,19 @@
               "tags": "[parameters('tags')]",
               "properties": {
                 "securityRules": [
+                  {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 130,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
                   {
                     "name": "AllowWinRmFromIdentityAndManagement",
                     "properties": {
@@ -708,6 +734,19 @@
               "tags": "[parameters('tags')]",
               "properties": {
                 "securityRules": [
+                  {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 130,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
                   {
                     "name": "AllowHttpFromFirewallDnat",
                     "properties": {
@@ -777,6 +816,19 @@
               "tags": "[parameters('tags')]",
               "properties": {
                 "securityRules": [
+                  {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 130,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
                   {
                     "name": "AllowSqlFromFirewallDnat",
                     "properties": {

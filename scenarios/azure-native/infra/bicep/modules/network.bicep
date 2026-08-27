@@ -46,6 +46,19 @@ resource managementNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
         }
       }
       {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 105
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
+      {
         name: 'DenyUnlistedVnetInbound'
         properties: {
           priority: 4096
@@ -76,6 +89,19 @@ resource identityNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
           direction: 'Inbound'
           protocol: 'Tcp'
           sourceAddressPrefix: prefixes.bastion
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
+      {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 105
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
           sourcePortRange: '*'
           destinationAddressPrefix: '*'
           destinationPortRange: '3389'
@@ -158,6 +184,19 @@ resource webNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
         }
       }
       {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 105
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
+      {
         name: 'AllowWinRmFromManagement'
         properties: {
           priority: 110
@@ -220,6 +259,19 @@ resource dataNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
           direction: 'Inbound'
           protocol: 'Tcp'
           sourceAddressPrefix: prefixes.bastion
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
+      {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 105
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
           sourcePortRange: '*'
           destinationAddressPrefix: '*'
           destinationPortRange: '3389'

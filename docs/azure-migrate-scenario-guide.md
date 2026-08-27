@@ -24,6 +24,31 @@ interactive. Never store them in the repository.
 The lab configures WinRM HTTPS on TCP 5986. Keep the appliance's HTTPS protocol
 option enabled so it does not fall back to WinRM HTTP.
 
+All five Azure-native and public-firewall machines are in the same virtual
+network. Their subnets do not require VNet peering. The subnet NSGs permit
+WinRM HTTPS from the management subnet to the source servers and permit RDP
+only from inside the VNet (and from Azure Bastion in the Azure-native
+scenario). No VM has a public RDP endpoint.
+
+Use the source FQDNs, such as `web01.corp.contoso.local`, rather than IP
+addresses when adding Windows servers. The lab's WinRM certificates are issued
+to those FQDNs. Using an IP address can prevent HTTPS certificate validation
+and cause the appliance to try its HTTP fallback on TCP 5985, which this lab
+intentionally blocks.
+
+From `migrate01`, verify DNS and WinRM HTTPS before starting discovery:
+
+```powershell
+Resolve-DnsName web01.corp.contoso.local
+Test-NetConnection web01.corp.contoso.local -Port 5986
+Test-WSMan web01.corp.contoso.local -UseSSL
+```
+
+If the appliance reports a WinRM public-profile firewall error, confirm that
+the target was entered by FQDN, that the appliance HTTPS option is enabled, and
+that the target certificate chains to the lab CA. Do not open TCP 5985 as a
+substitute for correcting HTTPS.
+
 ## AzureNative
 
 Choose **Physical or other (AWS, GCP, Xen, etc.)** when generating the project

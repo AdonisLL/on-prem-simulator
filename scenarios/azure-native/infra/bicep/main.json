@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.38.33.27573",
-      "templateHash": "13193700582513290424"
+      "templateHash": "7452157415418903936"
     }
   },
   "parameters": {
@@ -187,7 +187,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.38.33.27573",
-              "templateHash": "1791034021517670245"
+              "templateHash": "4804681213792918726"
             }
           },
           "parameters": {
@@ -267,6 +267,19 @@
                     }
                   },
                   {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 105,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
+                  {
                     "name": "DenyUnlistedVnetInbound",
                     "properties": {
                       "priority": 4096,
@@ -298,6 +311,19 @@
                       "direction": "Inbound",
                       "protocol": "Tcp",
                       "sourceAddressPrefix": "[parameters('prefixes').bastion]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
+                  {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 105,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
                       "sourcePortRange": "*",
                       "destinationAddressPrefix": "*",
                       "destinationPortRange": "3389"
@@ -381,6 +407,19 @@
                     }
                   },
                   {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 105,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
+                  {
                     "name": "AllowWinRmFromManagement",
                     "properties": {
                       "priority": 110,
@@ -444,6 +483,19 @@
                       "direction": "Inbound",
                       "protocol": "Tcp",
                       "sourceAddressPrefix": "[parameters('prefixes').bastion]",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "3389"
+                    }
+                  },
+                  {
+                    "name": "AllowRdpFromVnet",
+                    "properties": {
+                      "priority": 105,
+                      "access": "Allow",
+                      "direction": "Inbound",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "[parameters('prefixes').vnet]",
                       "sourcePortRange": "*",
                       "destinationAddressPrefix": "*",
                       "destinationPortRange": "3389"

@@ -178,6 +178,27 @@ resource "azurerm_network_security_group" "data" {
   tags                = var.tags
 }
 
+resource "azurerm_network_security_rule" "rdp_internal" {
+  for_each = {
+    management = azurerm_network_security_group.management.name
+    identity   = azurerm_network_security_group.identity.name
+    web        = azurerm_network_security_group.web.name
+    data       = azurerm_network_security_group.data.name
+  }
+
+  name                        = "AllowRdpFromVnet"
+  priority                    = 130
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = "3389"
+  source_address_prefix       = var.address_prefixes.vnet
+  destination_address_prefix  = "*"
+  resource_group_name         = azurerm_resource_group.this.name
+  network_security_group_name = each.value
+}
+
 resource "azurerm_network_security_rule" "domain_services" {
   name                        = "AllowDomainServices"
   priority                    = 100

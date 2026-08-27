@@ -304,6 +304,19 @@ resource managementNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
   properties: {
     securityRules: [
       {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 130
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
+      {
         name: 'AllowWinRmFromIdentityAndManagement'
         properties: {
           priority: 100
@@ -342,6 +355,19 @@ resource identityNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
   tags: tags
   properties: {
     securityRules: [
+      {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 130
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
       {
         name: 'AllowWinRmFromIdentityAndManagement'
         properties: {
@@ -405,6 +431,19 @@ resource webNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
   tags: tags
   properties: {
     securityRules: [
+      {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 130
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
       {
         name: 'AllowHttpFromFirewallDnat'
         properties: {
@@ -475,6 +514,19 @@ resource dataNsg 'Microsoft.Network/networkSecurityGroups@2024-07-01' = {
   properties: {
     // Azure Firewall DNAT applies SNAT with an address from AzureFirewallSubnet.
     securityRules: [
+      {
+        name: 'AllowRdpFromVnet'
+        properties: {
+          priority: 130
+          access: 'Allow'
+          direction: 'Inbound'
+          protocol: 'Tcp'
+          sourceAddressPrefix: prefixes.vnet
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '3389'
+        }
+      }
       {
         name: 'AllowSqlFromFirewallDnat'
         properties: {
